@@ -55,7 +55,18 @@ Covers you have already chosen are a KOReader feature, and should keep showing e
 
 Tested with KOReader v2026.07.2 and Simple UI v3.2.1, in KOReader's desktop build. Please [open an issue](https://github.com/KevinCamacho/sleepscreencover.koplugin/issues) if something does not work on your device.
 
-## Making a release
+## Development
+
+The tests run the plugin inside a real KOReader, next to Simple UI (macOS only):
+
+```bash
+tests/setup.sh # downloads KOReader and Simple UI into tests/.cache
+tests/run.sh
+```
+
+See [CLAUDE.md](CLAUDE.md) for how the plugin is organised, and how to test against other versions and plugins.
+
+### Making a release
 
 Change `version` in `_meta.lua`, commit, then push a matching tag:
 
