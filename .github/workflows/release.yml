@@ -1,0 +1,29 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that the tag matches the plugin version
+        run: grep -qF "version = \"${GITHUB_REF_NAME#v}\"" _meta.lua
+      - name: Check Lua syntax
+        run: |
+          sudo apt-get update -q && sudo apt-get install -qy luajit
+          for f in *.lua; do luajit -b "$f" /dev/null; done
+      - name: Build the ZIP
+        run: |
+          mkdir sleepscreencover.koplugin
+          cp *.lua LICENSE sleepscreencover.koplugin/
+          zip -r sleepscreencover.koplugin.zip sleepscreencover.koplugin
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" sleepscreencover.koplugin.zip --verify-tag --generate-notes
