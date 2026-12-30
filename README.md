@@ -7,17 +7,18 @@ It is made for omnibus editions: the file has one cover for the whole collection
 ## Usage
 
 1. In the book, **long-press the image** to open it in KOReader's image viewer, as usual.
-2. **Long-press the opened image**.
+2. **Long-press the opened image** until the menu appears.
 3. Tap **Use as sleep screen cover**.
 
 If KOReader isn't set to show book covers on the sleep screen, the plugin offers to turn that on.
 
-To go back, choose **Restore original cover** in the same menu, or use **Settings (gear icon) → Screen → Sleep screen cover → Restore original cover for this book**.
+To go back, choose **Restore original cover** in the same menu, or use **Settings (gear icon) → Screen → Sleep screen → Sleep screen cover → Restore original cover**. In a book, that menu entry applies to the open book; in the library, it applies to the last book you read. It is greyed out when that book has no custom cover.
 
 Good to know:
 
 - The image is saved as KOReader's own *custom cover* for the book, so it is also used wherever custom covers are, such as the library and Simple UI. The book file is not modified.
 - The choice is stored on the device, with the book's KOReader settings. Set it on each device you read on.
+- To move around a zoomed-in image, drag without holding first: a long-press opens the menu.
 - The plugin needs a touchscreen.
 
 ## Installation
@@ -33,15 +34,15 @@ Good to know:
    - Android: `/koreader/plugins`
 5. Eject the device and restart KOReader.
 
-If **Sleep screen cover** does not show up under **Settings (gear icon) → Screen**, check that the folder is not nested (`plugins/sleepscreencover.koplugin/sleepscreencover.koplugin`).
+If **Sleep screen cover** does not show up under **Settings (gear icon) → Screen → Sleep screen**, check that the folder is not nested (`plugins/sleepscreencover.koplugin/sleepscreencover.koplugin`).
 
 ## Updates
 
 The plugin updates itself, so you only need to install it by hand once. When Wi-Fi is on, it checks this repository at most once a day, installs any new release, and tells you to restart KOReader. It never turns Wi-Fi on by itself.
 
-In **Settings (gear icon) → Screen → Sleep screen cover** you can:
+In **Settings (gear icon) → Screen → Sleep screen → Sleep screen cover** you can:
 
-- tap **Check for updates** to check right away;
+- tap **Update now** to check right away and install the new version if there is one, without waiting for the daily check;
 - untick **Install updates automatically** to only update when you ask.
 
 Updates do not affect the covers you have chosen.

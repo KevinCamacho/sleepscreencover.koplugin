@@ -42,7 +42,7 @@ function SleepScreenCover:init()
         guard(Updater.init)(self.path)
     end
     self.ui.menu:registerToMainMenu(self)
-    if Picker and self.ui.document then
+    if Picker then
         self.picker_active = guard(Picker.attach, false)(self.ui)
     end
 end
@@ -55,32 +55,30 @@ end
 
 function SleepScreenCover:addToMainMenu(menu_items)
     local sub_item_table = {}
-    if self.ui.document then
-        if self.picker_active then
-            table.insert(sub_item_table, {
-                text = _("How to choose a cover"),
-                keep_menu_open = true,
-                callback = guard(function() Picker.showHelp() end),
-            })
-            table.insert(sub_item_table, {
-                text = _("Restore original cover for this book"),
-                enabled_func = guard(function() return Picker.hasCustomCover(self.ui) end, false),
-                callback = guard(function() Picker.confirmRestore(self.ui) end),
-                separator = true,
-            })
-        else
-            table.insert(sub_item_table, {
-                text = _("Not compatible with this KOReader version"),
-                enabled = false,
-                separator = true,
-            })
-        end
+    if self.picker_active then
+        table.insert(sub_item_table, {
+            text = _("How to choose a cover"),
+            keep_menu_open = true,
+            callback = guard(function() Picker.showHelp() end),
+        })
+        table.insert(sub_item_table, {
+            text_func = guard(function() return Picker.getRestoreText(self.ui) end, _("Restore original cover")),
+            enabled_func = guard(function() return Picker.hasCustomCover(self.ui) end, false),
+            callback = guard(function() Picker.confirmRestore(self.ui) end),
+            separator = true,
+        })
+    else
+        table.insert(sub_item_table, {
+            text = _("Not compatible with this KOReader version"),
+            enabled = false,
+            separator = true,
+        })
     end
     if Updater then
         table.insert(sub_item_table, {
-            text_func = guard(function() return Updater.getMenuText() end, _("Check for updates")),
+            text_func = guard(function() return Updater.getMenuText() end, _("Update now")),
             keep_menu_open = true,
-            callback = guard(function() Updater.checkNow() end),
+            callback = guard(function() Updater.updateNow() end),
         })
         table.insert(sub_item_table, {
             text = _("Install updates automatically"),
@@ -88,11 +86,19 @@ function SleepScreenCover:addToMainMenu(menu_items)
             callback = guard(function() Updater.toggleAutoUpdate() end),
         })
     end
-    menu_items.sleepscreencover = {
+    local menu_item = {
         text = _("Sleep screen cover"),
-        sorting_hint = "screen",
         sub_item_table = sub_item_table,
     }
+    -- Go into KOReader's own Sleep screen menu. We don't use a sorting_hint, as KOReader can't
+    -- build its menu if the hinted one is gone: without it, we'd just be in the first tab.
+    local sleep_screen_menu = menu_items.screensaver and menu_items.screensaver.sub_item_table
+    if type(sleep_screen_menu) == "table" and #sleep_screen_menu > 0 then
+        sleep_screen_menu[#sleep_screen_menu].separator = true
+        table.insert(sleep_screen_menu, menu_item)
+    else
+        menu_items.sleepscreencover = menu_item
+    end
 end
 
 return SleepScreenCover

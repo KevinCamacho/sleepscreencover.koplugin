@@ -3,6 +3,7 @@ Adds a long-press menu to the image viewer opened from a book, and saves the vie
 image as the book's custom cover, which is what KOReader shows on the sleep screen.
 --]]--
 
+local BD = require("ui/bidi")
 local ButtonDialog = require("ui/widget/buttondialog")
 local ConfirmBox = require("ui/widget/confirmbox")
 local DataStorage = require("datastorage")
@@ -13,10 +14,13 @@ local ImageViewer = require("ui/widget/imageviewer")
 local InfoMessage = require("ui/widget/infomessage")
 local RenderImage = require("ui/renderimage")
 local UIManager = require("ui/uimanager")
+local ffiUtil = require("ffi/util")
 local lfs = require("libs/libkoreader-lfs")
 local logger = require("logger")
+local util = require("util")
 local _ = require("gettext")
 local Screen = Device.screen
+local T = ffiUtil.template
 
 -- Set in the book settings when the custom cover comes from us
 local COVER_SETTING = "sleepscreencover"
@@ -36,12 +40,31 @@ local function try(func, ...)
     end
 end
 
+--- Returns the open book or, in the file browser, the last read one: the book whose cover
+-- is shown on the sleep screen.
+function Picker.getBook(ui)
+    local file = ui.document and ui.document.file or G_reader_settings:readSetting("lastfile")
+    if file and lfs.attributes(file, "mode") == "file" then
+        return file
+    end
+end
+
 function Picker.hasCustomCover(ui)
-    return DocSettings:findCustomCoverFile(ui.document.file) ~= nil
+    local file = Picker.getBook(ui)
+    return file ~= nil and DocSettings:findCustomCoverFile(file) ~= nil
+end
+
+function Picker.getRestoreText(ui)
+    local file = Picker.getBook(ui)
+    if ui.document or not file then
+        return _("Restore original cover for this book")
+    end
+    local name = util.splitFileNameSuffix(ffiUtil.basename(file))
+    return T(_("Restore original cover: %1"), BD.filename(name))
 end
 
 function Picker.showHelp()
-    showMessage(_("1. Long-press an image in the book to open it.\n2. Long-press the opened image.\n3. Choose 'Use as sleep screen cover'."))
+    showMessage(_("1. Long-press an image in the book to open it.\n2. Long-press the opened image to show the menu.\n3. Choose 'Use as sleep screen cover'."))
 end
 
 -- Writes the image to a PNG file, not larger than needed to fill the screen.
@@ -113,23 +136,30 @@ local function setCover(ui, viewer)
     checkSleepScreenSettings(ui)
 end
 
-local function restoreCover(ui)
-    local cover_file = DocSettings:findCustomCoverFile(ui.document.file)
+local function restoreCover(ui, file)
+    local cover_file = DocSettings:findCustomCoverFile(file)
     if cover_file then
         assert(os.remove(cover_file))
     end
-    ui.doc_settings:delSetting(COVER_SETTING)
-    ui.doc_settings:getCustomCoverFile(true) -- reset cover file cache
-    UIManager:broadcastEvent(Event:new("InvalidateMetadataCache", ui.document.file))
+    if ui.document then
+        ui.doc_settings:delSetting(COVER_SETTING)
+        ui.doc_settings:getCustomCoverFile(true) -- reset cover file cache
+    elseif DocSettings:hasSidecarFile(file) then
+        local doc_settings = DocSettings:open(file)
+        doc_settings:delSetting(COVER_SETTING)
+        doc_settings:flush()
+    end
+    UIManager:broadcastEvent(Event:new("InvalidateMetadataCache", file))
     UIManager:broadcastEvent(Event:new("BookMetadataChanged"))
 end
 
 function Picker.confirmRestore(ui)
+    local file = Picker.getBook(ui)
     UIManager:show(ConfirmBox:new{
         text = _("Restore the original cover of this book?"),
         ok_text = _("Restore"),
         ok_callback = function()
-            try(restoreCover, ui)
+            try(restoreCover, ui, file)
         end,
     })
 end
@@ -175,56 +205,37 @@ local function showDialog(ui, viewer)
     UIManager:show(dialog)
 end
 
-local function isLongPress(viewer, start_pos, end_pos)
-    -- Long-press and drag pans the image, which does nothing (so, we can
-    -- tolerate a less steady finger) when the image is not zoomed in.
-    local threshold = Screen:scaleBySize(viewer.scale_factor == 0 and 20 or 5)
-    return math.abs(end_pos.x - start_pos.x) < threshold
-       and math.abs(end_pos.y - start_pos.y) < threshold
-end
-
--- Only this viewer instance is modified, and its own handlers are always called.
+-- Only this viewer instance is modified. The menu shows as soon as the long-press is detected,
+-- like the viewer itself does. Panning a zoomed image is still possible with a plain drag.
 local function attachToViewer(ui, viewer)
-    local orig_onHold, orig_onHoldRelease = viewer.onHold, viewer.onHoldRelease
-    if type(orig_onHold) ~= "function" or type(orig_onHoldRelease) ~= "function" then return end
-    -- When the viewer opens, the finger is still down from the long-press on the page: having
-    -- no start_pos has us ignore its release.
-    local start_pos
-    viewer.onHold = function(this, arg, ges, ...)
-        start_pos = ges and ges.pos and { x = ges.pos.x, y = ges.pos.y }
-        return orig_onHold(this, arg, ges, ...)
-    end
-    viewer.onHoldRelease = function(this, arg, ges, ...)
-        local ret = orig_onHoldRelease(this, arg, ges, ...)
-        local ok, err = pcall(function()
-            if start_pos and isLongPress(this, start_pos, ges.pos) then
-                showDialog(ui, this)
-            end
-        end)
-        start_pos = nil
-        if not ok then
-            logger.warn("SleepScreenCover:", err)
-        end
-        return ret
+    local orig_onHold = viewer.onHold
+    if type(orig_onHold) ~= "function" then return end
+    viewer.onHold = function(this, ...)
+        local ok, err = pcall(showDialog, ui, this)
+        if ok then return true end
+        logger.warn("SleepScreenCover:", err)
+        return orig_onHold(this, ...)
     end
 end
 
---- Hooks into the reader. Returns true if this KOReader has all that we need.
+--- Hooks into the reader (there is nothing to hook in the file browser).
+-- Returns true if this KOReader has all that we need.
 function Picker.attach(ui)
     local highlight = ui.highlight
-    if not (highlight and type(highlight.onHold) == "function"
+    if not ((not ui.document or highlight and type(highlight.onHold) == "function")
             and ui.bookinfo and type(ui.bookinfo.setCustomCoverFromImage) == "function"
             and type(DocSettings.findCustomCoverFile) == "function"
             and type(UIManager.getTopmostVisibleWidget) == "function") then
         logger.warn("SleepScreenCover: this KOReader version is not supported")
         return false
     end
+    if not ui.document then return true end
     local orig_onHold = highlight.onHold
     highlight.onHold = function(...)
         local ret = orig_onHold(...)
         local ok, err = pcall(function()
             local widget = UIManager:getTopmostVisibleWidget()
-            if widget and getmetatable(widget) == ImageViewer and not rawget(widget, "onHoldRelease") then
+            if widget and getmetatable(widget) == ImageViewer and not rawget(widget, "onHold") then
                 attachToViewer(ui, widget)
             end
         end)

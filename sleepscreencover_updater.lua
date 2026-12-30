@@ -259,7 +259,7 @@ function Updater.getMenuText()
     if Updater.isRestartNeeded() then
         return T(_("Restart KOReader to use version %1"), getInstalledVersion())
     end
-    return T(_("Check for updates (version %1)"), Updater.running_version)
+    return T(_("Update now (current version: %1)"), Updater.running_version)
 end
 
 local function showMessage(text, timeout)
@@ -282,7 +282,7 @@ local function askForRestart(version)
 end
 
 local function installNow(release)
-    local message = showMessage(_("Downloading update…"))
+    local message = showMessage(T(_("Installing version %1…"), release.version))
     runTask(installRelease, release, function(installed, err)
         UIManager:close(message)
         if installed then
@@ -293,8 +293,8 @@ local function installNow(release)
     end)
 end
 
---- Checks for updates at the user's request.
-function Updater.checkNow()
+--- Checks for an update and installs it right away, whenever the last check was.
+function Updater.updateNow()
     if Updater.isRestartNeeded() then
         askForRestart(getInstalledVersion())
         return
@@ -311,15 +311,10 @@ function Updater.checkNow()
             end
             saveSetting("last_check", os.time())
             if not Updater.isNewer(release.version, getInstalledVersion()) then
-                showMessage(_("Sleep screen cover is up to date."), 3)
+                showMessage(T(_("Sleep screen cover is up to date (version %1)."), release.version), 3)
                 return
             end
-            local ConfirmBox = require("ui/widget/confirmbox")
-            UIManager:show(ConfirmBox:new{
-                text = T(_("Sleep screen cover %1 is available (you have %2)."), release.version, getInstalledVersion()),
-                ok_text = _("Install"),
-                ok_callback = function() installNow(release) end,
-            })
+            installNow(release)
         end)
     end)
 end
